@@ -919,7 +919,7 @@ async function carregarBase(){
   regAquis = (regs||[]).filter(r => r.origem === 'tt_aquisicao').sort(ord);   // aquisição, provisória
 
   const { data: pcs } = await sb.from('taxonomia')
-    .select('id,termo,categoria,no_assunto_id,regra_matching,provisoria')
+    .select('id,termo,categoria,no_assunto_id,regra_matching,parametros_matching,provisoria')
     .eq('colecao_id', colecaoId).eq('tipo','palavra_chave').eq('ativo', true);
   palavras = (pcs||[]).map(t => ({...t, n: norm(t.termo)})).filter(t => t.n.length >= 3);
 
@@ -1563,6 +1563,23 @@ function irParaOcorrencia(termo){
 }
 
 /* ---------- sugestão de palavras-chave ---------- */
+/* Como cada termo pode ser sugerido (01/12/2026). Até aqui a sugestão ignorava a regra do
+   termo e tratava todos como frase livre. Medido em 1.897 decisões: 43 termos foram
+   sugeridos 5+ vezes e NUNCA aceitos, e sozinhos davam 28% das sugestões.
+     'nunca'     — `parametros_matching.sugerir === false`: o termo continua na busca à mão,
+                   só não é oferecido sozinho. Para genérico (Imóvel, conformidade…).
+     'so_cabeca' — `regra_matching === 'ementa'`: só quando está na ementa/Art. 1º. Para o
+                   instituto jurídico que toda norma de patrimônio cita sem tratar dele
+                   (Usucapião, Domínio útil…): na ementa ele é o objeto, no corpo é menção.
+     'livre'     — o resto, como sempre foi.
+   Ver Proposta_regras_indexacao_01dez2026.md, regra B2. */
+function regraDeSugestao(p){
+  const par = (p && p.parametros_matching) || {};
+  if (par.sugerir === false) return 'nunca';
+  if (p && p.regra_matching === 'ementa') return 'so_cabeca';
+  return 'livre';
+}
+
 function sugerirPalavras(){
   const texto = docAtual.texto || '';
   if (!texto) return [];
@@ -1570,10 +1587,13 @@ function sugerirPalavras(){
   const cab = norm(cabeca(texto)).replace(MASCARA, ' ');
   const out = [];
   palavras.forEach(p => {
+    const regra = regraDeSugestao(p);
+    if (regra === 'nunca') return;
     const rx = new RegExp('(^|[^a-z0-9])' + escRx(p.n) + '(?![a-z0-9])', 'g');
     const todas = (limpo.match(rx) || []).length;
     if (!todas) return;
     const naCabeca = (cab.match(rx) || []).length > 0;
+    if (regra === 'so_cabeca' && !naCabeca) return;
     out.push({ termo: p.termo, n: todas, cabeca: naCabeca, no: p.no_assunto_id,
                cat: p.categoria, provisoria: !!p.provisoria });
   });
