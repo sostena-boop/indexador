@@ -1834,7 +1834,7 @@ function renderFicha(){
      O que a liga ao acervo é a relação `retifica`, e por isso ela virou obrigatória: sem
      assunto, sem palavra-chave e sem relação, a retificação ficaria órfã — existiria,
      seria achável pelo número, e não se conectaria a nada. */
-  const tematico = `
+  const tematico = blocoIA() + `
     <h3 class="blo" style="margin-top:0">Assunto</h3>
     <div class="campo">
       <label>Selecionados — máximo ${limiteAssuntos()}</label>
@@ -2173,6 +2173,7 @@ function renderTriagem(){
       avaliação, destinação, uso, receitas, controle. Não são patrimoniais as de recursos humanos,
       diárias e passagens, orçamento, tecnologia da informação e afins, ainda que editadas pela SPU.
     </div>
+    ${blocoTriagemIA()}
     ${ehAdministrativa() ? `<div class="aviso">Pela contagem de termos, esta norma foi classificada
       como <b>${esc(docAtual.macrofuncao)}</b>. É indício de que não seja patrimonial — confira antes de decidir.</div>` : ''}
     ${(() => {
@@ -2217,6 +2218,133 @@ function responderTriagem(v){
   patrimonial = v;
   if (v) { selPalavras = selPalavras || []; }
   renderFicha();
+}
+
+/* ---------- proposta de indexação feita por IA (04/12/2026) ----------
+   Gravada em `documentos.sugestao_ia` para as normas que aguardavam a primeira indexação,
+   a partir da planilha «Indexação sugerida por IA — 227 normas (01dez2026)». Teste às
+   cegas antes da carga: o assunto da IA bateu com o da equipe em 16 de 20 normas (as outras
+   4 no mesmo ramo) e as palavras-chave cobriram 62% das da equipe que seguem as regras
+   novas, contra 12% de acerto da sugestão automática.
+   É SUGESTÃO: nada entra na ficha sem um clique, e termo novo só entra pelo mesmo caminho
+   da proposta manual (aviso de termo parecido). O que a pessoa aceita vai para a etapa em
+   `campos.ia`, para medir a proposta pelo uso, como se mediu a sugestão automática. */
+function lerPropostaIA(sug, ctx){
+  if (!sug || typeof sug !== 'object') return null;
+  const c = ctx || {};
+  const porCodigo = c.porCodigo || {}, regPorCodigo = c.regPorCodigo || {}, aqPorCodigo = c.aqPorCodigo || {};
+  const termos = c.termos || new Set();
+  const cods = (sug.assuntos || []).slice();
+  if (sug.assunto_principal && cods.includes(sug.assunto_principal)) {
+    cods.splice(cods.indexOf(sug.assunto_principal), 1); cods.unshift(sug.assunto_principal);
+  }
+  const assuntos = cods.map(cd => ({ codigo: cd, id: porCodigo[cd] || null })).filter(a => a.id);
+  const existentes = [], novos = [], evidencia = {};
+  (sug.palavras || []).forEach(p => {
+    const t = String((p && p.termo) || '').trim();
+    if (!t) return;
+    evidencia[t] = (p && p.evidencia) || '';
+    if (!p.novo && termos.has(t)) existentes.push(t); else novos.push(t);
+  });
+  return {
+    patrimonial: sug.patrimonial !== false,
+    motivo: sug.motivo_triagem || '',
+    assuntos,
+    regDest: sug.regime_destinacao ? (regPorCodigo[sug.regime_destinacao] || null) : null,
+    regAq: sug.regime_aquisicao ? (aqPorCodigo[sug.regime_aquisicao] || null) : null,
+    existentes, novos, evidencia,
+    justificativa: sug.justificativa || ''
+  };
+}
+function ctxIA(){
+  const porCodigo = {}, regPorCodigo = {}, aqPorCodigo = {};
+  arvore.forEach(n => { if (n.codigo_tt) porCodigo[n.codigo_tt] = n.id; });
+  regimes.forEach(r => { if (r.codigo_tt) regPorCodigo[r.codigo_tt] = r.termo; });
+  regAquis.forEach(r => { if (r.codigo_tt) aqPorCodigo[r.codigo_tt] = r.termo; });
+  return { porCodigo, regPorCodigo, aqPorCodigo, termos: new Set(palavras.map(p => p.termo)) };
+}
+function propostaAtual(){ return docAtual ? lerPropostaIA(docAtual.sugestao_ia, ctxIA()) : null; }
+
+/* O que da proposta foi aceito, para gravar na etapa. Função pura. */
+function resumoIA(prop, assuntosEscolhidos, palavrasEscolhidas, c, patrimonialEscolhido){
+  if (!prop) return null;
+  const selA = new Set(assuntosEscolhidos || []), selP = new Set(palavrasEscolhidas || []);
+  const regs = [prop.regDest, prop.regAq].filter(Boolean);
+  const escolhidos = [(c || {}).regime_destinacao, (c || {}).regime_aquisicao].filter(Boolean);
+  return {
+    triagem_proposta: prop.patrimonial, triagem_aceita: patrimonialEscolhido === prop.patrimonial,
+    assuntos_propostos: prop.assuntos.length,
+    assuntos_aceitos: prop.assuntos.filter(a => selA.has(a.id)).length,
+    principal_aceito: !!(prop.assuntos[0] && selA.has(prop.assuntos[0].id)),
+    palavras_propostas: prop.existentes.length + prop.novos.length,
+    palavras_aceitas: prop.existentes.concat(prop.novos).filter(t => selP.has(t)).length,
+    regime_proposto: regs.length, regime_aceito: regs.filter(r => escolhidos.includes(r)).length
+  };
+}
+
+function aplicarAssuntoIA(id){
+  if (selAssuntos.includes(id)) return;
+  selecionarNo(id);
+}
+function aplicarRegimeIA(campo, termo){ campos[campo] = termo; renderFicha(); }
+function aplicarPalavraIA(t){ if (!selPalavras.includes(t)) alternarPalavra(t); }
+function proporNovoIA(t){
+  if (propostasNovas.includes(t)) return;
+  buscaPalavra = t; proporTermo();
+}
+/* Aplica de uma vez o que é do vocabulário: assuntos, regime e palavras existentes.
+   Termo novo fica de fora de propósito: cada um passa pelo aviso de termo parecido. */
+function aplicarTudoIA(){
+  const p = propostaAtual(); if (!p) return;
+  p.assuntos.forEach(a => {
+    if (!selAssuntos.includes(a.id) && selAssuntos.length < limiteAssuntos()) selAssuntos.push(a.id);
+  });
+  const chama = regimesChamados(codigosDosAssuntos(selAssuntos));
+  if (p.regDest && chama.destinacao) campos.regime_destinacao = p.regDest;
+  if (p.regAq && chama.aquisicao) campos.regime_aquisicao = p.regAq;
+  p.existentes.forEach(t => {
+    if (!selPalavras.includes(t) && selPalavras.length < limitePalavras()) { selPalavras.push(t); rejeitadas = rejeitadas.filter(x => x !== t); }
+  });
+  renderFicha(); renderDoc();
+}
+function blocoIA(){
+  const p = propostaAtual();
+  if (!p || !p.patrimonial) return '';
+  const nome = id => (porId[id] ? porId[id].caminho.split('>>').pop() : id);
+  const ok = '<span class="badge em" title="já está na ficha">na ficha</span>';
+  const btn = (on, rot) => `<button class="b sec" style="padding:2px 9px" onclick="${on}">${rot}</button>`;
+  return `<details class="ia" open style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:14px;background:#f7faf8">
+    <summary style="cursor:pointer;font-weight:600">Proposta da IA <span class="ajuda" style="font-weight:400">— sugestão; confira na norma antes de aceitar</span></summary>
+    <div style="margin-top:8px">
+      <div class="ajuda" style="font-style:normal;margin-bottom:8px">${esc(p.justificativa)}</div>
+      <div class="campo"><label>Assunto${p.assuntos.length > 1 ? 's (o primeiro é o principal)' : ''}</label>
+        ${p.assuntos.length ? p.assuntos.map(a => `<div class="termo"><span style="flex:1"><span class="cod">${esc(a.codigo)}</span> ${esc(nome(a.id))}</span>
+          ${selAssuntos.includes(a.id) ? ok : btn('aplicarAssuntoIA(' + arg(a.id) + ')', 'usar')}</div>`).join('')
+          : '<span class="vazio">nenhum</span>'}</div>
+      ${p.regDest || p.regAq ? `<div class="campo"><label>Regime</label>
+        ${p.regDest ? `<div class="termo"><span style="flex:1">${esc(p.regDest)} <span class="cnt">destinação</span></span>
+          ${campos.regime_destinacao === p.regDest ? ok : btn('aplicarRegimeIA(' + arg('regime_destinacao') + ',' + arg(p.regDest) + ')', 'usar')}</div>` : ''}
+        ${p.regAq ? `<div class="termo"><span style="flex:1">${esc(p.regAq)} <span class="cnt">aquisição</span></span>
+          ${campos.regime_aquisicao === p.regAq ? ok : btn('aplicarRegimeIA(' + arg('regime_aquisicao') + ',' + arg(p.regAq) + ')', 'usar')}</div>` : ''}
+        <div class="ajuda">O regime só aparece na ficha depois de escolhido o assunto que o chama.</div></div>` : ''}
+      <div class="campo"><label>Palavras-chave</label>
+        ${p.existentes.map(t => `<div class="termo"><span style="flex:1;cursor:pointer" title="${esc(p.evidencia[t] || '')}"
+            onclick="irParaOcorrencia(${arg(t)})">${esc(t)}</span>
+          ${selPalavras.includes(t) ? ok : btn('aplicarPalavraIA(' + arg(t) + ')', 'usar')}</div>`).join('')}
+        ${p.novos.map(t => `<div class="termo"><span style="flex:1" title="${esc(p.evidencia[t] || '')}">${esc(t)}</span>
+          <span class="badge" title="não está no vocabulário; entra como termo proposto, passando pelo aviso de termo parecido">termo novo</span>
+          ${propostasNovas.includes(t) ? ok : btn('proporNovoIA(' + arg(t) + ')', 'propor')}</div>`).join('')}
+        ${!p.existentes.length && !p.novos.length ? '<span class="vazio">nenhuma</span>' : ''}</div>
+      <div class="barra">${btn('aplicarTudoIA()', 'usar assunto, regime e palavras do vocabulário')}</div>
+    </div></details>`;
+}
+function blocoTriagemIA(){
+  const p = propostaAtual();
+  if (!p) return '';
+  return p.patrimonial
+    ? `<div class="aviso ok"><b>Proposta da IA:</b> patrimonial. Na ficha há uma proposta de assunto e palavras-chave para conferir.</div>`
+    : `<div class="aviso"><b>Proposta da IA:</b> não é patrimonial — ${esc(p.motivo || 'sem motivo registrado')}.
+        Confira antes de decidir.</div>`;
 }
 
 let expandidos = new Set();
@@ -2851,7 +2979,8 @@ async function salvarUmaVez(modo){
     const { error } = await sb.from('etapas_revisao').insert({
       documento_id: docAtual.id, estagio: estagioAtual, usuario_id: usuario.id,
       patrimonial: false, motivo_recusa: campos.motivo_recusa || null,
-      termos: [], campos: { recusada:'não é norma patrimonial', motivo: campos.motivo_recusa || null }
+      termos: [], campos: { recusada:'não é norma patrimonial', motivo: campos.motivo_recusa || null,
+                            ia: resumoIA(propostaAtual(), [], [], {}, false) }
     });
     if (error) { alert(explicarErroDeEtapa(error)); return; }
     if (!await gravarPropostas()) return;
@@ -2891,6 +3020,8 @@ async function salvarUmaVez(modo){
   campos = semRegimeOrfao(campos, codigosDosAssuntos(selAssuntos)).campos;
 
   const fichaFinal = Object.assign({}, campos, {
+    // o que da proposta da IA foi aceito; null quando a norma não tinha proposta
+    ia: resumoIA(propostaAtual(), selAssuntos, selPalavras, campos, true),
     assuntos: selAssuntos,
     // guardados crus para a etapa seguinte reconstruir a tela: sem eles, quem confere não
     // via a legislação relacionada nem as relações que o estágio anterior confirmou
