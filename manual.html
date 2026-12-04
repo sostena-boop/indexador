@@ -311,9 +311,22 @@ Ministra de Estado da Gestão e da Inovação em Serviços Públicos
 VINÍCIUS MARQUES DE CARVALHO
 Ministro de Estado da Controladoria-Geral da União`
 };
+/* Exemplo do capítulo «Proposta da IA»: texto e proposta como estão no banco em 04/12/2026
+   (item 132170; texto trocado pelo Word tratado em 01/12). */
+TXT.n7796 = `PORTARIA SPU/ME Nº 7.796, DE 30 DE JUNHO DE 2021
+
+<span data-m="ementa">Estabelece o valor limite do domínio direto do terreno para realização da remição de foro mediante procedimento simplificado.</span>
+
+O SECRETÁRIO DE COORDENAÇÃO E GOVERNANÇA DO PATRIMÔNIO DA UNIÃO, DA SECRETARIA ESPECIAL DE DESESTATIZAÇÃO, DESINVESTIMENTO E MERCADOS, DO MINISTÉRIO DA ECONOMIA, no uso das atribuições que lhe confere o art. 102 do Anexo I do Decreto nº 9.745, de 08 de abril de 2019, e considerando o disposto no Decreto-Lei nº 9.760, de 5 de setembro de 1946, nas Leis nº 9.636, de 15 de maio de 1998 e 13.240, de 30 de dezembro de 2015 e na Portaria ME 7407, de 30 de junho de 2021, resolve:
+<span data-m="art1">Art. 1° Estabelecer o valor limite de remição do domínio direto dos imóveis submetidos ao regime enfitêutico em até R$ 250.000,00 (duzentos e cinquenta mil reais), na forma do disposto no art. 16-I da Lei n° 9.636, de 15 de maio de 1998.</span>
+(Alterado pela Portaria nº 11.327, de 16 de setembro de 2021)
+Art. 1° Estabelecer o valor limite de remição do domínio direto dos imóveis submetidos ao regime enfitêutico em até R$ 1.000.000,00 (um milhão de reais), na forma do disposto no art. 16-I da Lei n° 9.636, de 15 de maio de 1998. " (NR)
+Art. 2° Esta Portaria entra em vigor na data de sua publicação.
+MAURO BENEDITO DE SANTANA FILHO`;
 const TIT = {
   n11459:'Portaria SPU/MGI nº 11.459, de 26 de dezembro de 2025',
-  n96:'Portaria Conjunta MGI/CGU nº 96, de 12 de dezembro de 2025'
+  n96:'Portaria Conjunta MGI/CGU nº 96, de 12 de dezembro de 2025',
+  n7796:'Portaria SPU/ME nº 7.796, de 30 de junho de 2021'
 };
 
 /* ============ cenas ============ */
@@ -521,6 +534,37 @@ function fPalavras(o){
       ${o.proposto ? `<div class="ajuda" style="font-style:normal">Propostos como novos: <span class="chip cheio">Taxa de uso de imóvel funcional ×</span></div>` : ''}</div>`}`;
 }
 
+/* O quadro «Proposta da IA» como a ficha o desenha (blocoIA, commit 053ee1b), com a proposta
+   real da Portaria SPU/ME nº 7.796/2021. */
+function fIA(o){
+  o = o || {};
+  const usar = (feito, foco) => feito ? '<span class="badge em">na ficha</span>'
+    : `<span class="b sec mini${f(foco,'foco')}">usar</span>`;
+  const linha = (nome, dir) => `<div class="termo"><span class="nome" style="flex:1">${nome}</span>${dir}</div>`;
+  const quadro = `<div class="caixa${f(o.foco==='quadro','foco')}" style="padding:9px 11px;background:#f7faf8">
+      <b style="font-size:12.5px">▾ Proposta da IA</b> <span class="cnt">— sugestão; confira na norma antes de aceitar</span>
+      <div class="ajuda" style="font-style:normal;margin:6px 0">Fixa o valor limite do domínio direto dos imóveis aforados para que a remição de foro siga o procedimento simplificado do art. 16-I da Lei 9.636/1998: trata da execução da remição onerosa.</div>
+      <div class="campo" style="margin-bottom:6px"><label>Assunto</label>
+        ${linha('<span class="cod">03.04.02.01</span> Regime de destinação imobiliária', usar(o.usados))}</div>
+      <div class="campo" style="margin-bottom:6px"><label>Regime</label>
+        ${linha('Remição de foro onerosa <span class="cnt">destinação</span>', usar(o.usados))}</div>
+      <div class="campo" style="margin-bottom:6px"><label>Palavras-chave</label>
+        ${linha('Remição de foro onerosa', usar(o.usados))}
+        ${linha('Domínio direto', usar(o.usados))}
+        <div class="termo${f(o.foco==='novo','foco')}"><span class="nome" style="flex:1">Valor limite de remição de foro</span>
+          <span class="badge">termo novo</span>${o.proposto ? '<span class="badge em">na ficha</span>' : '<span class="b sec mini">propor</span>'}</div></div>
+      <span class="b sec${f(o.foco==='tudo','foco')}">usar assunto, regime e palavras do vocabulário</span>
+    </div>`;
+  const sel = o.usados ? ['Remição de foro onerosa', 'Domínio direto'].concat(o.proposto ? ['Valor limite de remição de foro'] : []) : [];
+  return `${quadro}
+    <h3 class="blo" style="margin-top:12px">Assunto</h3>
+    <div class="campo"><label>Selecionados — máximo 3</label>
+      <div>${o.usados ? '<span class="chip">Regime de destinação imobiliária ×</span>' : '<span class="vazio">nenhum — registre apenas o nível mais profundo</span>'}</div></div>
+    <h3 class="blo">Palavras-chave</h3>
+    <div class="campo${f(o.foco==='sel','foco')}"><label>Selecionadas — máximo 6</label>
+      <div>${sel.length ? sel.map(t => `<span class="chip">${t} ×</span>`).join('') : '<span class="vazio">nenhuma</span>'}</div></div>`;
+}
+
 function fSituacao(){
   return `<h3 class="blo">Situação e vigência</h3>
     <div class="campo foco"><label>Situação da norma</label><span class="sel-falso">Vigente sem alteração</span></div>
@@ -609,6 +653,19 @@ const CAPS = [
    { c:'Propor correção', t:'Achou erro? Proponha',
      p:'Você não edita o registro: propõe. O valor original fica riscado, à vista, e quem decide é a equipe do repositório.',
      cena:() => telaNorma({ ficha:fCadastro() }) } ]},
+ { nome:'Proposta da IA', passos:[
+   { c:'A proposta', t:'A IA já leu a norma',
+     p:'Em Indexação, a ficha abre com a proposta da IA: assunto, regime e palavras-chave, com o porquê. É sugestão: nada entra sem o seu clique.',
+     cena:() => telaNorma({ norma:'n7796', luz:'ementa art1', ficha:fIA({ foco:'quadro' }) }) },
+   { c:'Usar', t:'Confira, depois use',
+     p:'Compare a proposta com a ementa e o Art. 1º. «usar» põe um item na ficha; o botão de baixo aplica de uma vez tudo o que é do vocabulário.',
+     cena:() => telaNorma({ norma:'n7796', luz:'ementa art1', ficha:fIA({ usados:true, foco:'tudo' }) }) },
+   { c:'Termo novo', t:'Termo novo passa pelo filtro',
+     p:'O que não está no vocabulário vem marcado como termo novo. Só entra por «propor», com o aviso de termo parecido.',
+     cena:() => telaNorma({ norma:'n7796', ficha:fIA({ usados:true, proposto:true, foco:'novo' }) }) },
+   { c:'Discordar', t:'Discordar faz parte',
+     p:'A proposta erra. O que você aceita ou deixa de lado fica registrado na ficha, e é assim que medimos quanto ela acerta.',
+     cena:() => telaNorma({ norma:'n7796', ficha:fIA({ usados:true, proposto:true, foco:'sel' }) }) } ]},
  { nome:'Assunto', passos:[
    { c:'O que é o assunto', t:'O assunto delimita',
      p:'É a função da gestão patrimonial em que a norma se encaixa. Vocabulário fechado, escolhido numa árvore.',
