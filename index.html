@@ -237,6 +237,12 @@ select.tp:hover { border-color:var(--terra); }
 .relman select { padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; font:inherit; }
 .relman input[type=text] { width:100%; padding:7px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
 .rel .marca { font-size:11px; color:var(--bad); text-transform:uppercase; letter-spacing:.5px; }
+.rel .iarel { border-top:1px dashed var(--line); margin-top:6px; padding-top:6px; font-size:12.5px; }
+.rel .iarel .mot { color:var(--muted); font-size:12px; margin-top:3px; }
+.rel .iarel button.usa { margin-left:6px; padding:2px 9px; }
+.rel .badge { font-size:10.5px; padding:1px 6px; border-radius:10px; font-weight:600; }
+.rel .badge.em { background:var(--ok-bg); color:var(--ok); margin-left:6px; }
+.rel .badge.ia { background:#e6efe9; color:var(--accent); font-weight:700; }
 
 .aviso { background:var(--warn-bg); color:var(--warn); border-radius:9px; padding:9px 12px; font-size:12.5px; margin-bottom:12px; }
 .aviso.err { background:var(--bad-bg); color:var(--bad); }
@@ -450,6 +456,10 @@ function normalizarTiposRel(o){
   Object.keys(o || {}).forEach(k => { out[k] = tipoAtual(o[k]); });
   return out;
 }
+/* Dispositivos afetados escolhidos nesta ficha, por relação. Só existe desde 08/12/2026,
+   quando a proposta da IA passou a trazer a lista lida no texto: o extrator deixava a lista
+   vazia em metade das alterações. Ao gravar, vai para `relacoes_norma.dispositivos_afetados`. */
+let dispRel = {};
 let estagioAtual = 'esp1';
 // O resultado da ferramenta serve para refinar a taxonomia e as regras de indexação.
 // Por isso o que foi RECUSADO importa tanto quanto o aceito — foi assim que se mediu a
@@ -1136,7 +1146,7 @@ async function abrir(id){
      um nome novo obrigaria a reescrever histórico para ganhar nada. O rótulo na tela é
      que mudou. */
   estagioAtual = 'esp1';
-  selAssuntos = []; selPalavras = []; decisoesRel = {}; tiposRel = {}; campos = {};
+  selAssuntos = []; selPalavras = []; decisoesRel = {}; tiposRel = {}; dispRel = {}; campos = {};
   rejeitadas = []; buscaPalavra = ''; propostasNovas = [];
   legisManuais = []; buscaLegis = ''; ocorrenciaAtual = {};
   buscaRel = ''; relManAberto = null; relNovo = { tipo: 'revoga', sentido: 'ativa' };
@@ -1179,6 +1189,7 @@ async function abrir(id){
     legisManuais = (campos.legis_manuais || []).slice();
     decisoesRel = Object.assign({}, campos.decisoes_rel || {});
     tiposRel = normalizarTiposRel(campos.tipos_rel);
+    dispRel = Object.assign({}, campos.disp_rel || {});
   } else {
     campos.situacao_norma = d.situacao_norma || '';
   }
@@ -1192,6 +1203,7 @@ async function abrir(id){
     if (Array.isArray(r.palavras)) selPalavras = r.palavras.slice();
     if (r.decisoesRel) decisoesRel = Object.assign({}, r.decisoesRel);
     if (r.tiposRel) tiposRel = normalizarTiposRel(r.tiposRel);
+    if (r.dispRel) dispRel = Object.assign({}, r.dispRel);
     if (Array.isArray(r.legisManuais)) legisManuais = r.legisManuais.slice();
     if (Array.isArray(r.propostasNovas)) propostasNovas = r.propostasNovas.slice();
     if (typeof r.patrimonial === 'boolean') patrimonial = r.patrimonial;
@@ -1203,9 +1215,11 @@ async function abrir(id){
      falso, vindo do rodapé de assinatura digital; rejeitado, ele sumiu, e a ficha passou a
      exigir um `retifica` que não havia como criar. São 41 rejeitadas no acervo inteiro, no
      máximo 3 por norma: trazê-las de volta não enche a tela. */
+  /* Limite subiu de 60 para 150 em 08/12/2026: com as relações que a IA achou e o
+     extrator não, uma lei que altera dezenas de outras (Lei 13.465) passa de 60. */
   const { data: rels } = await sb.from('relacoes_norma')
     .select('*, destino:destino_id(titulo,tipo_norma), origem:origem_id(titulo,tipo_norma)')
-    .or(`origem_id.eq.${id},destino_id.eq.${id}`).in('status', ['pendente','rejeitada']).limit(60);
+    .or(`origem_id.eq.${id},destino_id.eq.${id}`).in('status', ['pendente','rejeitada']).limit(150);
   relAtual = rels || [];
 
   document.getElementById('telaFila').classList.add('hidden');
@@ -1265,7 +1279,7 @@ async function abrir(id){
 // do banco e a ficha da etapa anterior, então medir "tem conteúdo" dava tocada=true em
 // toda norma que já tivesse qualquer dado — e nada era liberado ao voltar.
 function instantaneoFicha(){
-  return JSON.stringify([patrimonial, selAssuntos, selPalavras, decisoesRel, tiposRel, campos,
+  return JSON.stringify([patrimonial, selAssuntos, selPalavras, decisoesRel, tiposRel, dispRel, campos,
                          legisManuais, propostasNovas, rejeitadas, propostas,
                          precisaCompilar, compilada]);
 }
@@ -1933,7 +1947,10 @@ function renderFicha(){
       ${criticaData(campos.revogado_em)}</div>
 
     <h3 class="blo">Relações entre normas</h3>
-    <div class="ajuda" style="margin-bottom:10px">Detectadas na ementa e no Art. 1º. Confirme uma a uma — o trecho que originou cada detecção está à vista.</div>
+    <div class="ajuda" style="margin-bottom:10px">Detectadas na ementa e no Art. 1º. Confirme uma a uma — o trecho que originou cada detecção está à vista.${
+      relAtual.some(r => lerPropostaRel(r)) ? ' Onde aparece a marca <b>IA</b>, a IA leu as duas normas e propõe a decisão, com o trecho que a prova.' : ''}</div>
+    ${propostasRelEmAberto().length > 1 ? `<div class="barra" style="margin-bottom:10px"><button class="b sec" style="padding:2px 9px"
+      onclick="usarTodasPropostasRel()" title="preenche a decisão das relações ainda sem decisão; nada vai ao banco antes de salvar">usar as ${propostasRelEmAberto().length} propostas da IA ainda sem decisão</button></div>` : ''}
     ${relsAlt.length ? relsAlt.map(r => renderRel(r)).join('') : '<div class="vazio">Nenhuma relação detectada para esta norma.</div>'}
     ${blocoRelManual()}
 
@@ -2613,8 +2630,8 @@ function renderRel(r){
   const d = decisoesRel[r.id];
   // dispositivo só faz sentido em revogação/alteração parcial; corrigido para integral,
   // o que estava listado ali veio do vazamento da cláusula em lista e deixa de valer
-  const disp = (!corrigido && (r.dispositivos_afetados||[]).length)
-    ? ` <span class="cnt">(${r.dispositivos_afetados.join(', ')})</span>` : '';
+  const listaDisp = tEfetivo === 'revoga' ? [] : (dispRel[r.id] || (corrigido ? [] : (r.dispositivos_afetados || [])));
+  const disp = listaDisp.length ? ` <span class="cnt">(${esc(listaDisp.join(', '))})</span>` : '';
   const rotulo = k => (TIPOS_REL[k] || {}).opcao || k;
   const seletor = `<select class="tp" onchange="corrigirTipoRel(${arg(r.id)}, this.value)"
         title="o tipo sugerido pode estar errado — corrija aqui em vez de rejeitar">` +
@@ -2641,6 +2658,7 @@ function renderRel(r){
       </span></div>
     <div>${frase} <b>${esc(outro||'(referência não resolvida)')}</b>${disp}${link}</div>
     <div class="ev">“${esc((r.evidencia||'').slice(0,240))}”</div>
+    ${blocoPropostaRel(r)}
   </div>`;
 }
 /* ---------- relacionar à mão ----------
@@ -2758,6 +2776,91 @@ function corrigirTipoRel(id, t){
   if (!r) return;
   if (t === r.tipo) delete tiposRel[id]; else tiposRel[id] = t;
   renderFicha();
+}
+
+/* ---------- proposta da IA para as relações (08/12/2026) ----------
+
+   A IA leu o texto das duas normas e disse, para cada relação pendente: confirmar ou
+   rejeitar, o tipo, os dispositivos e o trecho que prova. Antes de gravar houve teste às
+   cegas contra as 117 relações que a equipe já tinha decidido: mesma decisão em 105 (90%),
+   contra 63% de aceitar tudo o que o extrator acha; nos 12 desacordos, nenhum erro de
+   leitura da IA (Ferramenta/teste_cego_relacoes_ia_07dez2026/).
+   A proposta mora em `relacoes_norma.sugestao_ia`. As relações que a IA achou e o extrator
+   não entram como pendentes com `origem_deteccao = 'ia'` e `sugestao_ia.nova = true`.
+   É SUGESTÃO: nada muda sem um clique, e o clique só preenche a ficha — vai ao banco ao
+   salvar, pelo mesmo caminho de sempre. O quanto se seguiu vai para `campos.ia_rel`. */
+function lerPropostaRel(r){
+  const s = r && r.sugestao_ia;
+  if (!s || typeof s !== 'object' || !['confirmar', 'rejeitar'].includes(s.decisao)) return null;
+  const tipo = tipoAtual(s.tipo || r.tipo);
+  return {
+    decisao: s.decisao === 'confirmar' ? 'confirmada' : 'rejeitada',
+    tipo, nova: !!s.nova,
+    dispositivos: tipo === 'revoga' ? [] : (Array.isArray(s.dispositivos) ? s.dispositivos.filter(Boolean) : []),
+    trecho: s.trecho || '', onde: s.onde || '', confianca: s.confianca || '',
+    motivo: s.motivo || '', criterio: !!s.criterio_regulamenta
+  };
+}
+/* A ficha já está como a IA propôs? Decisão igual e, se confirma, o tipo igual. */
+function seguePropostaRel(p, decisao, tipoFinal){
+  if (!p || decisao !== p.decisao) return false;
+  return p.decisao !== 'confirmada' || tipoFinal === p.tipo;
+}
+/* O que gravar em `dispositivos_afetados`: só quando a ficha escolheu uma lista e a relação
+   foi confirmada com tipo que tem dispositivo. `null` = não mexer no que está no banco. */
+function dispositivosAGravar(lista, decisao, tipoFinal){
+  if (!Array.isArray(lista) || decisao !== 'confirmada' || tipoFinal === 'revoga') return null;
+  return lista.slice();
+}
+/* Para a etapa: quantas relações tinham proposta, quantas foram decididas e quantas
+   seguiram a IA. Função pura. */
+function resumoIARel(rels, decisoes, tipos){
+  const comProp = (rels || []).filter(r => lerPropostaRel(r));
+  if (!comProp.length) return null;
+  const out = { propostas: comProp.length, novas: 0, decididas: 0, seguiram: 0, divergiram: 0 };
+  comProp.forEach(r => {
+    const p = lerPropostaRel(r), d = (decisoes || {})[r.id];
+    if (p.nova) out.novas++;
+    if (!d) return;
+    out.decididas++;
+    if (seguePropostaRel(p, d, tipoAtual((tipos || {})[r.id] || r.tipo))) out.seguiram++; else out.divergiram++;
+  });
+  return out;
+}
+function usarPropostaRel(id, semRedesenhar){
+  const r = relAtual.find(x => x.id === id), p = lerPropostaRel(r);
+  if (!p) return;
+  decisoesRel[id] = p.decisao;
+  if (p.decisao === 'confirmada') {
+    if (p.tipo !== r.tipo) tiposRel[id] = p.tipo; else delete tiposRel[id];
+    if (p.dispositivos.length) dispRel[id] = p.dispositivos.slice(); else delete dispRel[id];
+  }
+  if (!semRedesenhar) renderFicha();
+}
+/* Só as que ainda não têm decisão nesta ficha: o que a pessoa já decidiu não é desfeito. */
+function propostasRelEmAberto(){ return relAtual.filter(r => lerPropostaRel(r) && !decisoesRel[r.id]); }
+function usarTodasPropostasRel(){
+  propostasRelEmAberto().forEach(r => usarPropostaRel(r.id, true));
+  renderFicha();
+}
+function blocoPropostaRel(r){
+  const p = lerPropostaRel(r);
+  if (!p) return '';
+  const rot = (TIPOS_REL[p.tipo] || {}).opcao || p.tipo;
+  const segue = seguePropostaRel(p, decisoesRel[r.id], tipoDe(r));
+  const oque = p.decisao === 'confirmada'
+    ? `confirmar como <b>${esc(rot)}</b>${p.dispositivos.length ? ` <span class="cnt">(${esc(p.dispositivos.join(', '))})</span>` : ''}`
+    : '<b>não confirmar</b>';
+  return `<div class="iarel">
+    <div><span class="badge ia" title="proposta lida no texto pela IA; confira antes de usar">IA</span>
+      ${p.nova ? '<span class="cnt" title="o extrator não achou esta relação; a IA achou ao ler a norma">relação achada pela IA</span> · ' : ''}
+      propõe ${oque}${p.confianca && p.confianca !== 'alta' ? ` <span class="cnt">confiança ${esc(p.confianca === 'media' ? 'média' : p.confianca)}</span>` : ''}
+      ${p.criterio ? ' <span class="cnt" title="a equipe ainda vai decidir se portaria que declara regulamentar artigo de lei conta como «regulamenta»">critério em aberto</span>' : ''}
+      ${segue ? '<span class="badge em" title="a ficha já está como a IA propôs">na ficha</span>'
+              : `<button class="usa" onclick="usarPropostaRel(${arg(r.id)})">usar proposta</button>`}</div>
+    ${p.motivo && !p.nova ? `<div class="mot">${esc(p.motivo)}</div>` : ''}
+    ${p.trecho && p.trecho !== r.evidencia ? `<div class="ev">“${esc(p.trecho.slice(0, 300))}”${p.onde ? ` <span class="cnt">— ${esc(p.onde)}</span>` : ''}</div>` : ''}
+  </div>`;
 }
 
 /* O rótulo da outra ponta da relação. Quando esta norma é a origem, interessa o destino;
@@ -3028,6 +3131,9 @@ async function salvarUmaVez(modo){
     legis_manuais: legisManuais,
     decisoes_rel: decisoesRel,
     tipos_rel: tiposRel,
+    disp_rel: dispRel,
+    // quanto da proposta da IA para as relações foi seguido; null sem proposta
+    ia_rel: resumoIARel(relAtual, decisoesRel, tiposRel),
     assuntos_caminho: selAssuntos.map(id => (porId[id]||{}).caminho || ''),
     legislacao_relacionada: legisIds.join('||'),
     legislacao_relacionada_titulos: relacionadas.map(x => x.titulo),
@@ -3083,6 +3189,10 @@ async function salvarUmaVez(modo){
       mudanca.tipo = tiposRel[r.id];
       if (tiposRel[r.id] === 'revoga') mudanca.dispositivos_afetados = [];
     }
+    // dispositivos escolhidos na ficha (vindos da proposta da IA) valem para a tabela,
+    // como a correção de tipo; revogação integral não tem dispositivo
+    const disp = dispositivosAGravar(dispRel[r.id], decisoesRel[r.id], tipoDe(r));
+    if (disp) mudanca.dispositivos_afetados = disp;
     const resp = await sb.from('relacoes_norma').update(mudanca).eq('id', r.id).select('id');
     // sem alerta por relação: numa norma com dez relações seriam dez caixas seguidas
     if (resp.error || !(resp.data || []).length) relacoesQueFalharam.push(r.id);
@@ -3236,7 +3346,7 @@ async function salvarRascunho(){
   // afirmação: se a norma já for de outro, a mensagem não pode mentir.
   const { error } = await sb.from('documentos').update({
     rascunho: { patrimonial, campos, assuntos: selAssuntos, palavras: selPalavras,
-                decisoesRel, tiposRel, legisManuais, propostasNovas },
+                decisoesRel, tiposRel, dispRel, legisManuais, propostasNovas },
     rascunho_por: usuario.id,
     rascunho_em: agora
   }).eq('id', docAtual.id);
