@@ -243,6 +243,10 @@ select.tp:hover { border-color:var(--terra); }
 .rel .badge { font-size:10.5px; padding:1px 6px; border-radius:10px; font-weight:600; }
 .rel .badge.em { background:var(--ok-bg); color:var(--ok); margin-left:6px; }
 .rel .badge.ia { background:#e6efe9; color:var(--accent); font-weight:700; }
+.resumoia { border:1px solid var(--line); border-radius:12px; padding:10px 13px; margin-bottom:14px; background:#f7faf8; font-size:13.5px; }
+.resumoia .cab { margin-bottom:4px; }
+.resumoia p { margin:4px 0 6px; line-height:1.55; }
+.resumoia .badge.ia { font-size:10.5px; padding:1px 6px; border-radius:10px; background:#e6efe9; color:var(--accent); font-weight:700; }
 
 .aviso { background:var(--warn-bg); color:var(--warn); border-radius:9px; padding:9px 12px; font-size:12.5px; margin-bottom:12px; }
 .aviso.err { background:var(--bad-bg); color:var(--bad); }
@@ -2004,6 +2008,7 @@ function renderFicha(){
   // travar a ordem obrigaria a voltar a uma seção já fechada.
   document.getElementById('ficha').innerHTML = `
     ${blocoTriagem()}
+    ${blocoResumoIA()}
     ${secao('cadastral',  'Revisão cadastral',   marcaCadastro(),   blocoCadastro())}
     ${secao('indexacao',  'Indexação',           marcaIndexacao(),  miolo)}
     ${secao('compilacao', 'Compilação do texto', marcaCompilacao(), blocoCompilacao())}
@@ -2323,6 +2328,32 @@ function aplicarTudoIA(){
     if (!selPalavras.includes(t) && selPalavras.length < limitePalavras()) { selPalavras.push(t); rejeitadas = rejeitadas.filter(x => x !== t); }
   });
   renderFicha(); renderDoc();
+}
+/* ---------- resumo da norma por IA (08/12/2026) ----------
+
+   O Memória SPU não guarda o texto integral, e a busca dele só alcança título, ementa e
+   indexação. O resumo — um parágrafo de 80 a 150 palavras, escrito por IA a partir do texto,
+   na redação atual — leva as palavras que a pessoa digita. Medido às cegas antes de gravar:
+   em 80 normas, as palavras-chave da equipe usadas como busca achavam a norma em 48% das
+   vezes só com título e ementa, e em 79% com o resumo
+   (Legislação e Normativos/Auditoria/resumos_ia_08dez2026/).
+   Mora em `documentos.resumo_ia`. A ficha só MOSTRA, para a equipe conferir; correção vai
+   em Observações. O export ainda não leva: liga-se ao CSV depois da conferência. */
+function lerResumoIA(r){
+  if (!r || typeof r !== 'object') return null;
+  const texto = String(r.texto || '').trim();
+  if (!texto) return null;
+  return { texto, palavras: texto.split(/\s+/).length };
+}
+function blocoResumoIA(){
+  const r = docAtual ? lerResumoIA(docAtual.resumo_ia) : null;
+  if (!r) return '';
+  return `<div class="resumoia">
+    <div class="cab"><b>Resumo da norma</b> <span class="badge ia" title="escrito por IA a partir do texto; ainda não vai para o Memória SPU">IA</span>
+      <span class="ajuda">— para a busca do Memória SPU · ${r.palavras} palavras</span></div>
+    <p>${esc(r.texto)}</p>
+    <div class="ajuda">Confira com o texto. Se algo estiver errado ou faltando, anote em <b>Observações</b>, na seção Indexação.</div>
+  </div>`;
 }
 function blocoIA(){
   const p = propostaAtual();
