@@ -335,6 +335,11 @@ async function douColar(){
   await douCarregar();
 }
 
+// código da TT de Funções -> «03.06.01 Fiscalização patrimonial imobiliária», pela árvore carregada
+function douNomeAssunto(c){
+  const n = (typeof arvore !== 'undefined' ? arvore : []).find(x => x.codigo_tt === c);
+  return n ? c + ' ' + n.termo : c;
+}
 const DOU_ROTULO = { nova:'a decidir', descartada:'descartado', ja_existe:'já está no Indexador', aceita:'aceita' };
 function douCampoLinha(rot, v, marca){
   return `<tr><th>${esc(rot)}</th><td>${v ? esc(String(v)) : '<span class="ajuda">—</span>'}${marca ? ' <span class="badge">' + esc(marca) + '</span>' : ''}</td></tr>`;
@@ -363,7 +368,7 @@ function douCartao(e){
         ${douCampoLinha('Link de acesso', c.link_acesso)}${douCampoLinha('Arquivo Word', c.nome_arquivo_word)}
       </table>
       ${rels ? '<div class="dou-bloco"><b>Relações que o texto declara</b>' + rels + '</div>' : ''}
-      ${ia ? `<div class="dou-bloco"><b>Proposta da IA</b> — assunto ${esc((ia.assuntos || []).join(', '))}${
+      ${ia ? `<div class="dou-bloco"><b>Proposta da IA</b> — assunto ${esc((ia.assuntos || []).map(douNomeAssunto).join('; '))}${
           ia.regime_destinacao ? ' · regime ' + esc(ia.regime_destinacao) : ''} · palavras: ${
           esc((ia.palavras || []).map(p => p.termo + (p.novo ? ' (novo)' : '')).join('; '))}
           <div class="ajuda">${esc(ia.justificativa || '')}</div></div>` : ''}
