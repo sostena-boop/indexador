@@ -436,6 +436,13 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let usuario = null, colecaoId = null, config = {};
 let arvore = [], porId = {}, palavras = [], regimes = [], regAquis = [], docAtual = null, relAtual = [];
+/* As relações JÁ CONFIRMADAS que tocam a norma aberta (09/12/2026). Ficam fora de relAtual,
+   que é a lista do que ainda se decide: entram só para leitura e para os avisos. Antes elas
+   não vinham para a ficha, e a norma revogada por outra já indexada parecia não ter
+   revogação nenhuma. Foi o caso da Portaria SEDDM/ME nº 7.368/2022: a revogação pela
+   Portaria MGI nº 11.390/2025 estava confirmada desde 01/09, invisível na ficha, e o
+   «Relacionar à mão» tentou gravá-la de novo e esbarrou no índice relacoes_unicas_uidx. */
+let relConfirmadasAtual = [];
 let selAssuntos = [], selPalavras = [], decisoesRel = {}, campos = {};
 /* Correção do TIPO da relação sugerida, por id. O extrator erra o tipo com frequência
    conhecida: numa cláusula em lista — "Art. 4º Ficam revogados: I - da Portaria X: o
@@ -1225,6 +1232,10 @@ async function abrir(id){
     .select('*, destino:destino_id(titulo,tipo_norma), origem:origem_id(titulo,tipo_norma)')
     .or(`origem_id.eq.${id},destino_id.eq.${id}`).in('status', ['pendente','rejeitada']).limit(150);
   relAtual = rels || [];
+  const { data: relsConf } = await sb.from('relacoes_norma')
+    .select('*, destino:destino_id(titulo,tipo_norma), origem:origem_id(titulo,tipo_norma)')
+    .or(`origem_id.eq.${id},destino_id.eq.${id}`).eq('status', 'confirmada').limit(150);
+  relConfirmadasAtual = relsConf || [];
 
   document.getElementById('telaFila').classList.add('hidden');
   // abrir pode vir do painel (clique numa dúvida): sem isto as duas telas ficariam juntas
@@ -1655,10 +1666,12 @@ function chaveNorma(d){
 // Revogações que apontam PARA esta norma. Direção importa: o que interessa aqui é o que
 // aconteceu com ela, não o que ela fez com as outras.
 function revogacoesApontando(){
-  return (relAtual || []).filter(r => r.destino_id === docAtual.id && tipoDe(r) === 'revoga');
+  return (relAtual || []).concat(relConfirmadasAtual || [])
+    .filter(r => r.destino_id === docAtual.id && tipoDe(r) === 'revoga');
 }
 function alteracoesApontando(){
-  return (relAtual || []).filter(r => r.destino_id === docAtual.id && tipoDe(r) === 'altera');
+  return (relAtual || []).concat(relConfirmadasAtual || [])
+    .filter(r => r.destino_id === docAtual.id && tipoDe(r) === 'altera');
 }
 
 /* O grafo não preenche a Situação da Norma — ele a CONTESTA. O campo é obrigatório e
@@ -1683,7 +1696,9 @@ function avisoSituacao(){
   return `<div class="aviso">
     <b>A situação declarada contradiz o que o grafo encontrou.</b>
     Consta <b>${esc(s)}</b>, e há ${totais.length ? 'revogação total' : 'alteração'}
-    apontando para ela. Confira antes de seguir — a relação ainda não foi confirmada por ninguém.
+    apontando para ela. ${(totais.length ? totais : parciais).some(r => r.status === 'confirmada')
+      ? 'A relação já foi <b>confirmada</b>: é a situação que precisa ser acertada.'
+      : 'Confira antes de seguir — a relação ainda não foi confirmada por ninguém.'}
     ${quais}</div>`;
 }
 
@@ -1955,7 +1970,9 @@ function renderFicha(){
       relAtual.some(r => lerPropostaRel(r)) ? ' Onde aparece a marca <b>IA</b>, a IA leu as duas normas e propõe a decisão, com o trecho que a prova.' : ''}</div>
     ${propostasRelEmAberto().length > 1 ? `<div class="barra" style="margin-bottom:10px"><button class="b sec" style="padding:2px 9px"
       onclick="usarTodasPropostasRel()" title="preenche a decisão das relações ainda sem decisão; nada vai ao banco antes de salvar">usar as ${propostasRelEmAberto().length} propostas da IA ainda sem decisão</button></div>` : ''}
-    ${relsAlt.length ? relsAlt.map(r => renderRel(r)).join('') : '<div class="vazio">Nenhuma relação detectada para esta norma.</div>'}
+    ${relsAlt.length ? relsAlt.map(r => renderRel(r)).join('')
+      : relConfirmadasAtual.length ? '' : '<div class="vazio">Nenhuma relação detectada para esta norma.</div>'}
+    ${blocoRelConfirmadas()}
     ${blocoRelManual()}
 
     <div class="campo" style="margin-top:16px">
@@ -2692,6 +2709,33 @@ function renderRel(r){
     ${blocoPropostaRel(r)}
   </div>`;
 }
+/* As já confirmadas, só para leitura: quem indexa precisa ver que a revogação ou a
+   alteração já está registrada, inclusive quando foi confirmada na ficha da outra norma. */
+function blocoRelConfirmadas(){
+  if (!relConfirmadasAtual.length) return '';
+  return `<div class="ajuda" style="margin:12px 0 6px"><b>Já confirmadas</b> — registradas, nesta ficha
+    ou na da outra norma. Não é preciso relacioná-las de novo.</div>` +
+    relConfirmadasAtual.map(r => {
+      const souOrigem = r.origem_id === docAtual.id;
+      const verbo = TIPOS_REL[r.tipo] || { ativa: r.tipo, passiva: r.tipo };
+      const frase = verbo.simetrica ? `Esta norma e a outra: <b>${verbo.ativa}</b> —`
+                  : souOrigem ? `Esta norma <b>${verbo.ativa}</b>` : `Esta norma <b>foi ${verbo.passiva}</b> por`;
+      const disp = (r.dispositivos_afetados || []).length
+        ? ` <span class="cnt">(${esc(r.dispositivos_afetados.join(', '))})</span>` : '';
+      const em = r.confirmado_em ? ' em ' + dataCurta(r.confirmado_em) : '';
+      return `<div class="rel" style="opacity:.85"><div class="cab">
+          <span class="marca" style="background:var(--ok-bg,#e6f2ea);color:var(--ok,#2e6b45)">confirmada${esc(em)}</span></div>
+        <div>${frase} <b>${esc(outraPonta(r) || '(referência não resolvida)')}</b>${disp}</div></div>`;
+    }).join('');
+}
+/* A mesma relação (origem, destino, tipo) numa lista, ou null. Função pura, com teste: é
+   o que o «Relacionar à mão» confere antes de gravar, porque o banco recusa a repetição
+   (índice relacoes_unicas_uidx) e a mensagem crua do Postgres não diz nada a quem indexa. */
+function acharRelacao(lista, origemId, destinoId, tipo, tipoFn){
+  return (lista || []).find(r => r.origem_id === origemId && r.destino_id === destinoId &&
+    (tipoFn ? tipoFn(r) : r.tipo) === tipo) || null;
+}
+
 /* ---------- relacionar à mão ----------
 
    O que esta tela produz é uma relação de verdade, gravada em `relacoes_norma` com o tipo
@@ -2760,12 +2804,34 @@ async function addRelManual(docId){
   const d = docsPorId[docId];
   if (!d) return;
   const souOrigem = relNovo.sentido === 'ativa';
-  const repetida = relAtual.some(r =>
-    tipoDe(r) === relNovo.tipo &&
-    (souOrigem ? (r.origem_id === docAtual.id && r.destino_id === docId)
-               : (r.destino_id === docAtual.id && r.origem_id === docId)));
-  if (repetida) { alert('Essa relação já está na lista acima.'); return; }
+  const origemId = souOrigem ? docAtual.id : docId, destinoId = souOrigem ? docId : docAtual.id;
+  if (acharRelacao(relAtual, origemId, destinoId, relNovo.tipo, tipoDe)) {
+    alert('Essa relação já está na lista acima. Basta marcar «confirma».'); return; }
+  const jaConf = acharRelacao(relConfirmadasAtual, origemId, destinoId, relNovo.tipo);
+  if (jaConf) {
+    alert('Essa relação já está registrada e confirmada' +
+          (jaConf.confirmado_em ? ' desde ' + dataCurta(jaConf.confirmado_em) : '') +
+          '. Ela aparece em «Já confirmadas». Não é preciso cadastrá-la de novo.');
+    buscaRel = ''; renderFicha(); return;
+  }
   relSalvando = true;
+  /* A ficha carrega até 150 relações: confere no banco a que pode ter ficado de fora. */
+  const { data: existe } = await sb.from('relacoes_norma')
+    .select('*, destino:destino_id(titulo,tipo_norma), origem:origem_id(titulo,tipo_norma)')
+    .eq('origem_id', origemId).eq('destino_id', destinoId).eq('tipo', relNovo.tipo).limit(1);
+  if ((existe || []).length) {
+    relSalvando = false;
+    const r = existe[0];
+    if (r.status === 'confirmada') {
+      relConfirmadasAtual.push(r);
+      alert('Essa relação já está registrada e confirmada. Ela aparece agora em «Já confirmadas».');
+    } else {
+      relAtual.push(r); decisoesRel[r.id] = 'confirmada';
+      alert('Essa relação já existia' + (r.status === 'rejeitada' ? ', marcada como rejeitada' : '') +
+            '. Ela entrou na lista acima, já marcada como confirmada; vale ao salvar a ficha.');
+    }
+    buscaRel = ''; renderFicha(); return;
+  }
   const { data, error } = await sb.from('relacoes_norma').insert({
     colecao_id: colecaoId,
     origem_id:  souOrigem ? docAtual.id : docId,
@@ -2777,8 +2843,12 @@ async function addRelManual(docId){
   relSalvando = false;
   // ler de volta é o que prova a gravação: bloqueio de RLS devolve 204 sem escrever
   if (error || !(data || []).length) {
-    alert('Não deu para gravar a relação.\n\n' +
-          ((error && error.message) || 'O banco não devolveu a linha gravada.'));
+    const repetida = error && (error.code === '23505' || /relacoes_unicas_uidx/.test(error.message || ''));
+    alert(repetida
+      ? 'Essa relação já está registrada no banco, e por isso não foi gravada de novo. ' +
+        'Feche e abra a ficha para vê-la.\n\n(detalhe técnico: ' + error.message + ')'
+      : 'Não deu para gravar a relação.\n\n' +
+        ((error && error.message) || 'O banco não devolveu a linha gravada.'));
     return;
   }
   relAtual.push(data[0]);
