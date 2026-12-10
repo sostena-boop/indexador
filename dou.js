@@ -1,4 +1,4 @@
-/* Aba «Extração do DOU (desde 09/12/2026)» — PROTÓTIPO.
+/* Aba «Extração do DOU (desde 09/12/2026)». Protótipo até 10/12/2026; desde então na ferramenta.
 
    Recebe os atos que o Ro-DOU manda por e-mail (texto completo de cada ato no corpo),
    separa norma de ato concreto por regra fixa, propõe o cadastro do Memória SPU
@@ -398,8 +398,8 @@ function douRender(){
     ${ajuda ? `<div class="ajuda" style="margin-bottom:8px">${ajuda}</div>` : ''}
     ${lista.length ? lista.map(douCartao).join('') : '<div class="vazio">Nada aqui.</div>'}`;
   el.innerHTML = `<div class="dou">
-    <div class="aviso" style="margin-bottom:12px"><b>Protótipo.</b> Normas trazidas pelo Ro-DOU desde 09/12/2026.
-      Atos concretos e falsos positivos nem chegam aqui. Só a norma aceita entra no Indexador (lote DOU).</div>
+    <div class="ajuda" style="margin-bottom:12px">Normas trazidas pelo Ro-DOU desde 09/12/2026. Atos concretos e
+      falsos positivos nem chegam aqui. A norma aceita entra na fila de indexação, no lote DOU.</div>
     ${douMsg ? `<div class="dou-msg">${douMsg}</div>` : ''}
     ${sec('Normas a decidir', grupo(['nova']), 'Confira os campos, baixe o .docx e aceite. Ato que a regra não soube classificar também aparece aqui; se não servir à coleção, descarte.')}
     ${sec('Aceitas', grupo(['aceita']))}

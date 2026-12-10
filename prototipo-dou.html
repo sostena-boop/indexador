@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Indexador — Legislação e Normativos (Memória SPU) — PROTÓTIPO da aba do DOU</title>
+<title>Indexador — Legislação e Normativos (Memória SPU)</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="spu-caixinha.js?v=2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -904,6 +904,7 @@ function falarComAEquipe(){ if (window.SPUCaixinha) window.SPUCaixinha.abrir(); 
    O manual é outro arquivo (`manual.html`, publicado ao lado deste) dentro de um quadro:
    ele tem estilo e script próprios, e o quadro impede que um interfira no outro. Só é
    carregado na primeira vez que a aba é aberta. */
+// 'dou': a aba «Extração do DOU» (10/12/2026), com o código em dou.js
 const ABAS = ['indexacao', 'exportacao', 'manual', 'dou'];
 function mostrarAba(nome){
   if (ABAS.indexOf(nome) === -1) nome = 'indexacao';
@@ -4375,6 +4376,6 @@ async function exportarCSV(){
 
 iniciar();
 </script>
-<script src="dou.js?v=37bcd7dd"></script>
+<script src="dou.js?v=59c408b6"></script>
 </body>
 </html>
