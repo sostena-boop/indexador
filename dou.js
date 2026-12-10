@@ -246,25 +246,30 @@ async function douCarregar(){
 }
 
 /* A rotina chama esta função com o texto do e-mail (e os links «Ver Íntegra»). Também serve
-   para colar o texto à mão. Grava em entrada_dou; o mesmo ato não entra duas vezes
-   (chave única por coleção). Não toca em `documentos`. */
+   para colar o texto à mão. Grava em entrada_dou só o que pode servir à coleção: as normas e
+   os atos que a regra não soube classificar. Concretos e falsos NÃO são gravados (decisão do
+   Juarez, 10/12/2026: «subir só o que for realmente útil para a coleção»); voltam só na
+   contagem, com o motivo, para o relato da rodada. O mesmo ato não entra duas vezes (chave
+   única por coleção). Não toca em `documentos`. */
 async function douImportar(texto, links, assunto){
   const atos = lerEmailRoDOU(texto, links);
   const mData = String(assunto || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
   const emailData = mData ? `${mData[3]}-${mData[2]}-${mData[1]}` : null;
-  const linhas = [];
+  const linhas = [], descartados = [];
   for (const a of atos) {
     const cad = propostaCadastroDOU(a);
     if (!cad.chave) continue;
     const cls = classificarAtoDOU(a);
+    if (cls.classe === 'concreto' || cls.classe === 'falso') {
+      descartados.push({ titulo: cad.titulo, classe: cls.classe, motivo: cls.motivo }); continue;
+    }
     const rels = cls.classe === 'concreto' || cls.classe === 'falso' ? [] : relacoesDoTextoDOU(a.texto);
     for (const r of rels) {
       const { data: alvo } = await sb.from('documentos').select('id,titulo').eq('chave_norma', r.alvo_chave).limit(1);
       if (alvo && alvo.length) { r.alvo_id = alvo[0].id; r.alvo_titulo_indexador = alvo[0].titulo; }
     }
     const { data: ja } = await sb.from('documentos').select('id').eq('chave_norma', cad.chave).limit(1);
-    const situacao = ja && ja.length ? 'ja_existe'
-                   : (cls.classe === 'concreto' || cls.classe === 'falso') ? 'descartada' : 'nova';
+    const situacao = ja && ja.length ? 'ja_existe' : 'nova';
     linhas.push({ colecao_id: colecaoId, email_assunto: assunto || null, email_data: emailData,
       pesquisa: a.pesquisa, titulo_dou: a.titulo_dou, unidade: a.unidade || null, secao: a.secao || null,
       link_integra: a.link || null, relevancia: a.relevancia || null, texto: a.texto, chave: cad.chave,
@@ -272,12 +277,12 @@ async function douImportar(texto, links, assunto){
       documento_id: ja && ja.length ? ja[0].id : null,
       proposta: Object.assign({}, cad, { relacoes: rels }) });
   }
-  if (!linhas.length) return { lidos: atos.length, gravados: 0 };
+  if (!linhas.length) return { lidos: atos.length, gravados: 0, descartados };
   const { data, error } = await sb.from('entrada_dou')
     .upsert(linhas, { onConflict: 'colecao_id,chave', ignoreDuplicates: true }).select('id');
   if (error) throw new Error(error.message);
   douCarregado = false;
-  return { lidos: atos.length, gravados: (data || []).length, repetidos: linhas.length - (data || []).length };
+  return { lidos: atos.length, gravados: (data || []).length, repetidos: linhas.length - (data || []).length, descartados };
 }
 
 async function douAceitar(id){
@@ -332,7 +337,8 @@ async function douColar(){
   const t = document.getElementById('douTexto').value;
   if (!t.trim()) return;
   const r = await douImportar(t, [], document.getElementById('douAssunto').value);
-  douMsg = `${r.lidos} atos lidos, ${r.gravados} novos${r.repetidos ? ', ' + r.repetidos + ' já estavam aqui' : ''}.`;
+  douMsg = `${r.lidos} atos lidos, ${r.gravados} gravados${r.repetidos ? ', ' + r.repetidos + ' já estavam aqui' : ''}` +
+    `, ${r.descartados.length} deixados de fora (concretos e falsos).`;
   await douCarregar();
 }
 
@@ -391,13 +397,13 @@ function douRender(){
     ${ajuda ? `<div class="ajuda" style="margin-bottom:8px">${ajuda}</div>` : ''}
     ${lista.length ? lista.map(douCartao).join('') : '<div class="vazio">Nada aqui.</div>'}`;
   el.innerHTML = `<div class="dou">
-    <div class="aviso" style="margin-bottom:12px"><b>Protótipo.</b> Atos trazidos pelo Ro-DOU desde 09/12/2026.
-      Só a norma aceita entra no Indexador (lote DOU); o resto fica aqui, com o motivo.</div>
+    <div class="aviso" style="margin-bottom:12px"><b>Protótipo.</b> Normas trazidas pelo Ro-DOU desde 09/12/2026.
+      Atos concretos e falsos positivos nem chegam aqui. Só a norma aceita entra no Indexador (lote DOU).</div>
     ${douMsg ? `<div class="dou-msg">${douMsg}</div>` : ''}
-    ${sec('Normas a decidir', grupo(['nova']), 'Confira os campos, baixe o .docx e aceite. A regra pode errar: ato que ela não soube classificar também aparece aqui.')}
+    ${sec('Normas a decidir', grupo(['nova']), 'Confira os campos, baixe o .docx e aceite. Ato que a regra não soube classificar também aparece aqui; se não servir à coleção, descarte.')}
     ${sec('Aceitas', grupo(['aceita']))}
     ${sec('Já estavam no Indexador', grupo(['ja_existe']))}
-    ${sec('Descartadas', grupo(['descartada']), 'Atos concretos e falsos positivos, cada um com o motivo. «Trazer de volta» se a regra errou.')}
+    ${grupo(['descartada']).length ? `<div class="ajuda" style="margin-top:14px">${grupo(['descartada']).length} ato(s) descartado(s) à mão ou de rodadas anteriores não aparecem aqui.</div>` : ''}
     <details style="margin-top:16px"><summary>Trazer atos colando o texto do e-mail</summary>
       <input id="douAssunto" type="text" placeholder="assunto do e-mail (traz a data das edições)" style="width:100%;margin:8px 0">
       <textarea id="douTexto" rows="6" style="width:100%" placeholder="cole aqui o corpo do e-mail do Ro-DOU"></textarea>
