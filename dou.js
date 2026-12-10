@@ -35,12 +35,13 @@ function douCabecalho(linha){
   const t = DOU_TIPOS.find(([k]) => U.startsWith(k + ' '));
   if (!t) return null;
   const m = L.slice(t[0].length).trim().match(
-    /^(?:(\S+)\s+)?N[º°O.]+\s*([\d.]+)\s*,?\s*DE\s+(\d{1,2})\s*[º°]?\s+DE\s+([A-Za-zÀ-ÿ]+)\s+DE\s+(\d{4})/i);
+    /^(?:(.+?)\s+)?N\.?\s*[º°o]\.?\s*([\d.]+)\s*,?\s*DE\s+(\d{1,2})\s*[º°]?\s+DE\s+([A-Za-zÀ-ÿ]+)\s+DE\s+(\d{4})/i);
   if (!m) return null;
   const mes = DOU_MESES.findIndex(x => douSemAcento(x) === douSemAcento(m[4]));
   if (mes < 0) return null;
   const dia = +m[3], ano = +m[5];
-  return { tipo: t[1], sigla: m[1] || '', numero: m[2].replace(/\D/g, ''), dia, mes: mes + 1, ano,
+  const emissor = (m[1] || '').trim();
+  return { tipo: t[1], sigla: /^[A-ZÀ-Ú0-9/\-]+$/.test(emissor) ? emissor : '', emissor, numero: m[2].replace(/\D/g, ''), dia, mes: mes + 1, ano,
            data: `${douDois(dia)}/${douDois(mes + 1)}/${ano}` };
 }
 function douMilhar(num){ return String(num).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
