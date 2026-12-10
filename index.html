@@ -268,6 +268,7 @@ select.tp:hover { border-color:var(--terra); }
   <button class="aba ativa" role="tab" id="abaBtn-indexacao" aria-selected="true" onclick="mostrarAba('indexacao')">Indexação</button>
   <button class="aba" role="tab" id="abaBtn-exportacao" aria-selected="false" onclick="mostrarAba('exportacao')">Exportação</button>
   <button class="aba" role="tab" id="abaBtn-manual" aria-selected="false" onclick="mostrarAba('manual')">Manual</button>
+  <button class="aba" role="tab" id="abaBtn-dou" aria-selected="false" onclick="mostrarAba('dou'); douAbrir()">Extração do DOU</button>
 </nav>
 </header>
 
@@ -420,6 +421,8 @@ select.tp:hover { border-color:var(--terra); }
       </details>
     </div>
    </div>
+
+   <div id="aba-dou" class="hidden"></div>
 
    <div id="aba-manual" class="hidden">
     <iframe id="manualQuadro" title="Manual do Indexador" loading="lazy"></iframe>
@@ -901,7 +904,8 @@ function falarComAEquipe(){ if (window.SPUCaixinha) window.SPUCaixinha.abrir(); 
    O manual é outro arquivo (`manual.html`, publicado ao lado deste) dentro de um quadro:
    ele tem estilo e script próprios, e o quadro impede que um interfira no outro. Só é
    carregado na primeira vez que a aba é aberta. */
-const ABAS = ['indexacao', 'exportacao', 'manual'];
+// 'dou': a aba «Extração do DOU» (10/12/2026), com o código em dou.js
+const ABAS = ['indexacao', 'exportacao', 'manual', 'dou'];
 function mostrarAba(nome){
   if (ABAS.indexOf(nome) === -1) nome = 'indexacao';
   ABAS.forEach(a => {
@@ -3555,11 +3559,14 @@ async function lerPdf(arq){
    O dispositivo revogado ou substituído aparece TACHADO, com a redação vigente ao lado —
    é o que permite conferir o que mudou sem abrir as outras normas. */
 const TW = { margem:1417, recuoEmenta:5102, entrada:1417 };
+const FONTE_DOCX = '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/>';
 
 function xml(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
 function par(texto, o){
   o = o || {};
-  const rPr = `<w:rPr>${o.negrito?'<w:b/>':''}${o.tachado?'<w:strike/>':''}` +
+  // Calibri explícito em cada trecho (09/12/2026): o pacote não tem styles.xml, e sem isto
+  // quem escolhe a fonte é o programa que abre. Os Word tratados da equipe declaram Calibri.
+  const rPr = `<w:rPr>${FONTE_DOCX}${o.negrito?'<w:b/>':''}${o.tachado?'<w:strike/>':''}` +
               `${o.cor?`<w:color w:val="${o.cor}"/>`:''}<w:sz w:val="24"/></w:rPr>`;
   const ind = o.recuo ? `<w:ind w:left="${o.recuo}"/>`
                       : (o.entrada ? `<w:ind w:firstLine="${TW.entrada}"/>` : '');
@@ -4369,5 +4376,6 @@ async function exportarCSV(){
 
 iniciar();
 </script>
+<script src="dou.js?v=59c408b6"></script>
 </body>
 </html>
