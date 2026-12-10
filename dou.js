@@ -241,7 +241,8 @@ async function douAbrir(){ if (!douCarregado) await douCarregar(); else douRende
 async function douCarregar(){
   const { data, error } = await sb.from('entrada_dou').select('*').eq('colecao_id', colecaoId)
     .order('email_data', { ascending:false }).order('titulo_dou').limit(500);
-  douMsg = error ? 'Não deu para ler os atos: ' + error.message : '';
+  // só o erro de leitura escreve aqui: a confirmação de quem chamou (aceitar, importar) fica
+  if (error) douMsg = 'Não deu para ler os atos: ' + error.message;
   douEntradas = data || []; douCarregado = true; douRender();
 }
 
