@@ -54,6 +54,8 @@ function douTitulo(c){
 }
 // a mesma forma de documentos.chave_norma: tipo minúsculo | número | dígitos da assinatura
 function douChave(c){ return c ? `${c.tipo.toLowerCase()}|${c.numero}|${c.data.replace(/\D/g, '')}` : ''; }
+// título fora do padrão: a chave é o próprio título, para o ato não se perder nem repetir
+function douChaveReserva(titulo){ return 'dou|' + douSemAcento(titulo).replace(/\s+/g, ' ').trim(); }
 // padrão da pasta WORD: sem acento, sem ponto de milhar, dia sem zero (Portaria_SPU_MGI_9808_1_dezembro_2026)
 function douNomeWord(c){
   if (!c) return '';
@@ -91,7 +93,9 @@ function lerEmailRoDOU(texto, links){
     if (mp) { fecha(); pesquisa = +mp[1]; continue; }
     if (/^Esta pesquisa foi gerada automaticamente/i.test(l)) { fecha(); break; }
     let j = i + 1; while (j < linhas.length && !linhas[j].trim()) j++;
-    if (douCabecalho(l) && /Ver Íntegra/i.test(linhas[j] || '')) {
+    // o título é a linha seguida de «Ver Íntegra», mesmo fora do padrão: em 11/12/2026 veio um
+    // decreto como «1012_DEC_PR_13202_S1_EXTRA__002», e exigir o padrão o colava no ato anterior
+    if (l && /Ver Íntegra/i.test(linhas[j] || '') && !/Ver Íntegra/i.test(l)) {
       fecha();
       cur = { pesquisa, titulo_dou: l, meta: [], texto: [], estado: 'meta', data_publicacao: '',
               secao: '', unidade: '', relevancia: '' };
@@ -203,13 +207,14 @@ function propostaCadastroDOU(ato){
     proposta = (DOU_3A_PESSOA[v] ? DOU_3A_PESSOA[v] + corpo.slice(v.length) : corpo).replace(/\s*[;.]?\s*$/, '.');
   }
   return {
-    titulo: douTitulo(c), tipo_norma: c ? c.tipo : '', numero_norma: c ? c.numero : '',
+    titulo: c ? douTitulo(c) : String(ato.titulo_dou || ''), tipo_norma: c ? c.tipo : '', numero_norma: c ? c.numero : '',
     sigla: c ? c.sigla : '', data_assinatura: c ? c.data : '', data_publicacao: pub,
     ano_publicacao: pub ? +pub.slice(-4) : null, orgao_edicao: ato.unidade || '',
     ementa: p.ementa, ementa_proposta: proposta, data_inicio_vigencia: vig,
     situacao_norma: 'Vigente sem alteração', link_acesso: ato.link || '',
     informacoes_complementares: ['DOU', ato.secao, pub].filter(Boolean).join(', '),
-    nome_arquivo_word: douNomeWord(c), chave: douChave(c),
+    nome_arquivo_word: douNomeWord(c), chave: c ? douChave(c) : douChaveReserva(ato.titulo_dou),
+    titulo_fora_do_padrao: !c,
   };
 }
 
