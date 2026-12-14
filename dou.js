@@ -133,7 +133,7 @@ function douPartes(texto){
    regulamenta, delega. Os dois sinais juntos, ou nenhum, vão para decisão humana: nada entra
    sozinho. Na pesquisa 2 (outros órgãos) o ato precisa falar do patrimônio da União. */
 const DOU_CONCRETO = [
-  [/^Art\.?\s*1\s*[º°o]?\s*(Autorizar|Fica(m)?\s+autorizad[ao]s?)\s+(a\s+|o\s+)?(cess[aã]o|entrega|permiss[aã]o|doa[cç][aã]o|venda|aliena[cç][aã]o|permuta|loca[cç][aã]o|transfer[eê]ncia|utiliza[cç][aã]o|concess[aã]o|ocupa[cç][aã]o|inscri[cç][aã]o|remi[cç][aã]o)/i,
+  [/^Art\.?\s*1\s*[º°o]?\s*(Autorizar|Fica(m)?\s+autorizad[ao]s?)\s+(a\s+|o\s+)?(cess[aã]o|entrega|permiss[aã]o|doa[cç][aã]o|venda|aliena[cç][aã]o|permuta|loca[cç][aã]o|transfer[eê]ncia|utiliza[cç][aã]o|concess[aã]o|ocupa[cç][aã]o|inscri[cç][aã]o|remi[cç][aã]o|revers[aã]o|rescis[aã]o|celebra[cç][aã]o\s+d[eo]\s+(contrato|termo)|aceita[cç][aã]o\s+d[ea]\s+doa|da[cç][aã]o)/i,
    'autoriza a destinação de um imóvel determinado'],
   [/^Art\.?\s*1\s*[º°o]?\s*Declarar\s+de\s+interesse/i, 'declara de interesse do serviço público um imóvel determinado'],
   [/^Art\.?\s*1\s*[º°o]?\s*(Designar|Nomear|Dispensar|Exonerar|Convocar|Substituir)\b/i, 'designa ou nomeia pessoas'],
