@@ -138,11 +138,19 @@ const DOU_CONCRETO = [
   [/^Art\.?\s*1\s*[º°o]?\s*Declarar\s+de\s+interesse/i, 'declara de interesse do serviço público um imóvel determinado'],
   [/^Art\.?\s*1\s*[º°o]?\s*(Designar|Nomear|Dispensar|Exonerar|Convocar|Substituir)\b/i, 'designa ou nomeia pessoas'],
 ];
-const DOU_NORMA_ART1 = /^Art\.?\s*1\s*[º°o]?\s*(Aprovar\s+(o|a|os|as)\s+(Manual|Regulamento|Regimento|Guia|Norma|Instru|Pol[ií]tica|Procedimento|Modelo|Tabela|Taxonomia)|Estabelecer|Dispor|Disciplinar|Regulamentar|Instituir|Alterar|Revogar|Fixar|Definir|Delegar|Subdelegar|Atualizar|Orientar)/i;
-const DOU_NORMA_EMENTA = /^(Disp[oõ]e|Estabelece|Aprova\s+o\s+(Manual|Regulamento|Regimento)|Altera|Institui|Regulamenta|Disciplina|Delega|Subdelega|Revoga|Fixa|Define|Atualiza)/i;
+const DOU_NORMA_ART1 = /^Art\.?\s*1\s*[º°o]?\s*(Aprovar\s+(o|a|os|as)\s+(Manual|Regulamento|Regimento|Guia|Norma|Instru|Pol[ií]tica|Procedimento|Modelo|Tabela|Taxonomia)|Estabelecer|Dispor|Disciplinar|Regulamentar|Instituir|Alterar\s+(a|o|as|os)\s+(Portaria|Instru|Resolu|Regulamento|Regimento|Decreto|Norma|Manual|Anexo)|Revogar|Fixar|Definir|Delegar|Subdelegar|Atualizar|Orientar)/i;
+const DOU_NORMA_EMENTA = /^(Disp[oõ]e|Estabelece|Aprova\s+o\s+(Manual|Regulamento|Regimento)|Altera\s+(a|o|as|os)?\s*(Portaria|Instru|Resolu|Regulamento|Regimento|Decreto|Lei|Norma|Manual|Anexo|art)|Institui|Regulamenta|Disciplina|Delega|Subdelega|Revoga|Fixa|Define|Atualiza)/i;
 function douImovelNaEmenta(e){
   return /im[oó]ve(l|is)/i.test(e) && /(situad|localizad)/i.test(e) && /(m²|metros quadrados|matr[ií]cula|RIP)/i.test(e);
 }
+// o imóvel determinado também aparece só no art. 1º, com endereço e cadastro (Portaria INSS
+// 2.031, 16/12/2026: «imóvel situado na Travessa Dona Constança, nº 215 … sob o nº 10143-…»)
+function douImovelDeterminado(t){
+  return /im[oó]ve(l|is)/i.test(t) && /(situad|localizad)[oa]s?\s+(n[ao]s?|à|em)\s/i.test(t) &&
+         /(m²|metros quadrados|matr[ií]cula|RIP|cadastrad[oa]|n[º°]\s*\d)/i.test(t);
+}
+// crédito e remanejamento de orçamento: cita «Patrimônio da União» como nome de ação orçamentária
+const DOU_ORCAMENTO = /Lei Or[cç]ament[aá]ria|cr[eé]dito suplementar|natureza de despesa|[ÓO]RG[ÃA]O:\s*\d{5}/i;
 function classificarAtoDOU(ato){
   const texto = String((ato && ato.texto) || '');
   if (ato && ato.pesquisa === 2 &&
@@ -150,9 +158,14 @@ function classificarAtoDOU(ato){
     return { classe: 'falso', motivo: 'Não trata do patrimônio da União: o termo da pesquisa só aparece citado.',
              sinal: texto.slice(0, 200) };
   }
+  if (ato && ato.pesquisa === 2 && DOU_ORCAMENTO.test(texto)) {
+    return { classe: 'falso', motivo: 'Ato de orçamento: cita o patrimônio da União como ação orçamentária.',
+             sinal: (texto.match(DOU_ORCAMENTO) || [''])[0] };
+  }
   const p = douPartes(texto), concreto = [], norma = [];
   DOU_CONCRETO.forEach(([rx, m]) => { if (rx.test(p.art1)) concreto.push(m); });
   if (douImovelNaEmenta(p.ementa)) concreto.push('a ementa descreve um imóvel com endereço e área');
+  else if (douImovelDeterminado(p.art1)) concreto.push('o art. 1º trata de um imóvel determinado, com endereço e cadastro');
   if (DOU_NORMA_ART1.test(p.art1)) norma.push('o art. 1º ' + douVerbo(p.art1));
   if (DOU_NORMA_EMENTA.test(p.ementa)) norma.push('a ementa diz que o ato ' + p.ementa.split(/\s+/)[0].toLowerCase());
   const sinal = (p.art1 || p.ementa || texto).slice(0, 220);
