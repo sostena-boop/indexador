@@ -119,7 +119,12 @@ function douPartes(texto){
   const ps = String(texto || '').split('\n').map(x => x.trim()).filter(Boolean);
   const iPre = ps.findIndex(p => /no uso d[ae]s?\s+(suas\s+)?atribui|resolve\s*:?\s*$/i.test(p) && !/^Art\./i.test(p));
   const iArt1 = ps.findIndex(p => /^Art\.?\s*1\s*[º°o]?\b/i.test(p));
-  const ementa = iPre > 0 ? ps.slice(0, iPre).join(' ') : '';
+  let ementa = iPre > 0 ? ps.slice(0, iPre).join(' ') : '';
+  // colegiado sem «no uso das atribuições» (Resolução CIRM nº 11, 15/12/2026): a ementa é o
+  // primeiro parágrafo, curto, seguido de «A CIRM, LEVANDO EM CONTA…» ou de «CONSIDERANDO…»
+  if (!ementa && ps.length > 1 && ps[0].length < 600 && !/^Art\./i.test(ps[0]) &&
+      !/^(A|O|OS|AS)\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{2,}/.test(ps[0]) &&
+      /^((A|O|OS|AS)\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ/]{2,}[\s,]|CONSIDERANDO)/.test(ps[1])) ementa = ps[0];
   const fimArts = (() => { let k = -1; ps.forEach((p, i) => { if (/^Art\.?\s*\d/i.test(p)) k = i; }); return k; })();
   // assinatura: o que vem depois do último artigo e está todo em maiúsculas (o nome de quem assina)
   const assinatura = fimArts >= 0 ? ps.slice(fimArts + 1).filter(p => p === p.toUpperCase() && /[A-Z]{3}/.test(p)) : [];
@@ -153,6 +158,14 @@ function douImovelDeterminado(t){
 const DOU_ORCAMENTO = /Lei Or[cç]ament[aá]ria|cr[eé]dito suplementar|natureza de despesa|[ÓO]RG[ÃA]O:\s*\d{5}/i;
 function classificarAtoDOU(ato){
   const texto = String((ato && ato.texto) || '');
+  // gerenciamento costeiro: interessa à coleção mesmo sem citar o patrimônio da União
+  // (Resolução CIRM nº 11/2026, PNGC III; decisão do Juarez, 17/12/2026). Vai para decisão humana.
+  if (ato && ato.pesquisa === 2 && !DOU_ORCAMENTO.test(texto) &&
+      /Lei\s+n[º°o]\.?\s*7\.?661|Plano Nacional de Gerenciamento Costeiro|Decreto\s+n[º°o]\.?\s*5\.?300/i.test(texto)) {
+    const m = texto.match(/.{0,80}(Lei\s+n[º°o]\.?\s*7\.?661|Plano Nacional de Gerenciamento Costeiro|Decreto\s+n[º°o]\.?\s*5\.?300).{0,80}/i);
+    return { classe: 'decidir', motivo: 'Gerenciamento costeiro (Lei 7.661/1988, Decreto 5.300/2004): decidir se entra na coleção.',
+             sinal: m ? m[0] : texto.slice(0, 200) };
+  }
   if (ato && ato.pesquisa === 2 &&
       !/patrim[oô]nio da uni[aã]o|im[oó]ve(l|is) da uni[aã]o|secretaria do patrim/i.test(texto)) {
     return { classe: 'falso', motivo: 'Não trata do patrimônio da União: o termo da pesquisa só aparece citado.',
@@ -203,6 +216,11 @@ const DOU_3A_PESSOA = { Aprovar:'Aprova', Estabelecer:'Estabelece', Dispor:'Disp
   Subdelegar:'Subdelega', Fixar:'Fixa', Definir:'Define', Revogar:'Revoga', Atualizar:'Atualiza' };
 function propostaCadastroDOU(ato){
   const c = douCabecalho(ato.titulo_dou), p = douPartes(ato.texto);
+  // «RESOLUÇÃO Nº 11» sem emissor no título: a sigla vem do preâmbulo («A CIRM, …»)
+  if (c && !c.sigla && !DOU_SEM_SIGLA.includes(c.tipo)) {
+    const m = p.paragrafos.slice(0, 3).join('\n').match(/(^|\n)(?:A|O)\s+([A-Z]{2,10}(?:\/[A-Z]{2,10})*),/);
+    if (m) c.sigla = m[2];
+  }
   const pub = ato.data_publicacao || '';
   let vig = '';
   if (/entra(rá)?\s+em\s+vigor\s+na\s+data\s+de\s+sua\s+publica/i.test(p.vigencia)) vig = pub;
